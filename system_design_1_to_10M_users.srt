@@ -1,0 +1,887 @@
+1
+00:00:01,389 --> 00:00:04,953
+Every massive tech platform you use today, from social networks to global
+
+2
+00:00:04,953 --> 00:00:08,566
+payment systems, started with a remarkably simple question: how do we take
+
+3
+00:00:08,566 --> 00:00:11,984
+an application built for one user and scale it reliably to ten million
+
+4
+00:00:11,984 --> 00:00:12,276
+users?
+
+5
+00:00:12,276 --> 00:00:16,062
+In the next ten minutes, we will evolve a real architecture step by step,
+
+6
+00:00:16,062 --> 00:00:18,550
+solving each bottleneck exactly when it appears.
+
+7
+00:00:18,841 --> 00:00:21,225
+Let us start at day one with just a handful of users.
+
+8
+00:00:21,225 --> 00:00:24,119
+When someone types your domain name into a browser, the browser does not
+
+9
+00:00:24,119 --> 00:00:25,445
+know where your server lives yet.
+
+10
+00:00:25,445 --> 00:00:28,813
+It queries the Domain Name System, or DNS, which acts like the internet's
+
+11
+00:00:28,813 --> 00:00:31,304
+phonebook and returns your server's public IP address.
+
+12
+00:00:31,590 --> 00:00:35,594
+Armed with that IP address, the client sends an HTTP request directly to a
+
+13
+00:00:35,594 --> 00:00:36,839
+single virtual machine.
+
+14
+00:00:36,839 --> 00:00:40,425
+Inside that one box live three things together: your web server, your
+
+15
+00:00:40,425 --> 00:00:42,348
+application logic, and your database.
+
+16
+00:00:42,348 --> 00:00:46,255
+For a hundred daily users generating two requests per second, this setup
+
+17
+00:00:46,255 --> 00:00:48,263
+is fast, simple to deploy, and cheap.
+
+18
+00:00:48,555 --> 00:00:49,898
+So why not stay here forever?
+
+19
+00:00:49,898 --> 00:00:52,782
+Because this single server is a classic single point of failure.
+
+20
+00:00:52,782 --> 00:00:56,369
+If the machine crashes or needs a kernel reboot, your entire product goes
+
+21
+00:00:56,369 --> 00:00:56,762
+offline.
+
+22
+00:00:56,762 --> 00:01:01,323
+Worse, your database and web code compete for the exact same CPU cores and
+
+23
+00:01:01,323 --> 00:01:01,755
+memory.
+
+24
+00:01:01,755 --> 00:01:03,902
+As traffic climbs, the cracks begin to show.
+
+25
+00:01:05,723 --> 00:01:08,941
+As we cross a thousand users, our first clean architectural upgrade is
+
+26
+00:01:08,941 --> 00:01:11,285
+separating the application tier from the data tier.
+
+27
+00:01:11,285 --> 00:01:15,112
+Your web and application code now run on a dedicated compute server, while
+
+28
+00:01:15,112 --> 00:01:18,939
+your database moves onto its own dedicated machine tuned for fast disk I-O
+
+29
+00:01:18,939 --> 00:01:19,973
+and generous memory.
+
+30
+00:01:20,274 --> 00:01:23,643
+Now when traffic keeps growing, you have two ways to add capacity.
+
+31
+00:01:23,643 --> 00:01:27,068
+The first is vertical scaling, also called scaling up: replacing your
+
+32
+00:01:27,068 --> 00:01:29,798
+machine with a beefier box with more CPU cores and RAM.
+
+33
+00:01:29,798 --> 00:01:33,457
+It requires zero code changes, which is great early on, yet hardware hits
+
+34
+00:01:33,457 --> 00:01:35,362
+a hard physical and financial ceiling.
+
+35
+00:01:35,647 --> 00:01:39,097
+The second path is horizontal scaling, or scaling out: adding many
+
+36
+00:01:39,097 --> 00:01:41,136
+smaller, commodity servers in parallel.
+
+37
+00:01:41,136 --> 00:01:44,886
+Instead of relying on one giant machine, you spread work across a fleet.
+
+38
+00:01:44,886 --> 00:01:46,922
+If one node fails, the others keep running.
+
+39
+00:01:46,922 --> 00:01:50,598
+Virtually every internet-scale system relies on horizontal scaling for
+
+40
+00:01:50,598 --> 00:01:51,491
+long-term growth.
+
+41
+00:01:51,772 --> 00:01:54,856
+At this stage, teams also choose the right database paradigm.
+
+42
+00:01:54,856 --> 00:01:58,983
+Relational databases like PostgreSQL give you strict schemas, joins, and
+
+43
+00:01:58,983 --> 00:02:02,079
+ACID transactions, ideal for billing or user accounts.
+
+44
+00:02:02,079 --> 00:02:05,818
+Non-relational stores like DynamoDB or Cassandra trade complex joins for
+
+45
+00:02:05,818 --> 00:02:08,933
+flexible schemas and effortless horizontal write throughput.
+
+46
+00:02:10,754 --> 00:02:14,041
+Once we deploy multiple application servers, clients need a single entry
+
+47
+00:02:14,041 --> 00:02:16,049
+point that knows where to send each request.
+
+48
+00:02:16,049 --> 00:02:17,136
+Enter the Load Balancer.
+
+49
+00:02:17,136 --> 00:02:20,579
+Users talk to the load balancer's public IP, and it forwards requests over
+
+50
+00:02:20,579 --> 00:02:23,882
+private networking to healthy servers behind it, while also terminating
+
+51
+00:02:23,882 --> 00:02:24,580
+TLS encryption.
+
+52
+00:02:24,872 --> 00:02:27,698
+How does a load balancer pick which server gets the next request?
+
+53
+00:02:27,698 --> 00:02:31,265
+Round Robin cycles sequentially across servers, ideal when requests have
+
+54
+00:02:31,265 --> 00:02:31,908
+similar cost.
+
+55
+00:02:31,908 --> 00:02:35,276
+Least Connections routes to whichever server is least busy, preventing
+
+56
+00:02:35,276 --> 00:02:37,344
+slow queries from piling up on one machine.
+
+57
+00:02:37,344 --> 00:02:40,246
+Weighted routing lets newer hardware handle a larger share.
+
+58
+00:02:40,528 --> 00:02:43,400
+Watch what happens when Server Two suffers a hardware crash.
+
+59
+00:02:43,400 --> 00:02:46,746
+Every few seconds, the load balancer pings each node's health check
+
+60
+00:02:46,746 --> 00:02:47,196
+endpoint.
+
+61
+00:02:47,196 --> 00:02:50,275
+The moment Server Two stops responding, it is pulled out of rotation
+
+62
+00:02:50,275 --> 00:02:50,909
+automatically.
+
+63
+00:02:50,909 --> 00:02:54,936
+Traffic shifts seamlessly to Servers One and Three with zero user-visible
+
+64
+00:02:54,936 --> 00:02:55,322
+outage.
+
+65
+00:02:55,601 --> 00:02:59,349
+There is one critical catch: your application servers must be stateless.
+
+66
+00:02:59,349 --> 00:03:02,736
+If Server One stores a user's login session in local memory and the next
+
+67
+00:03:02,736 --> 00:03:05,512
+request lands on Server Three, the user appears logged out.
+
+68
+00:03:05,512 --> 00:03:08,975
+The solution is moving session state out of app servers into a shared
+
+69
+00:03:08,975 --> 00:03:11,233
+store like Redis, or using signed JWT tokens.
+
+70
+00:03:13,052 --> 00:03:16,616
+Now our web tier scales effortlessly, so the bottleneck moves straight
+
+71
+00:03:16,616 --> 00:03:18,347
+downstream to our single database.
+
+72
+00:03:18,347 --> 00:03:21,726
+At fifty thousand users and over a thousand queries per second, disk
+
+73
+00:03:21,726 --> 00:03:24,658
+queues grow and database CPU pegs near one hundred percent.
+
+74
+00:03:24,658 --> 00:03:28,707
+Fortunately, most web apps have an asymmetric workload: eighty to ninety
+
+75
+00:03:28,707 --> 00:03:29,494
+percent reads.
+
+76
+00:03:29,777 --> 00:03:31,986
+We solve this with Primary-Replica replication.
+
+77
+00:03:31,986 --> 00:03:36,040
+One Primary database handles all write operations: inserts, updates, and
+
+78
+00:03:36,040 --> 00:03:36,491
+deletes.
+
+79
+00:03:36,491 --> 00:03:40,544
+Whenever data changes, the Primary streams its write-ahead log to one or
+
+80
+00:03:40,544 --> 00:03:41,613
+more Read Replicas.
+
+81
+00:03:41,613 --> 00:03:45,301
+Our application servers then send writes to the Primary and distribute
+
+82
+00:03:45,301 --> 00:03:46,671
+reads across the Replicas.
+
+83
+00:03:46,971 --> 00:03:50,991
+However, replication introduces a famous distributed systems trade-off:
+
+84
+00:03:50,991 --> 00:03:51,897
+replication lag.
+
+85
+00:03:51,897 --> 00:03:55,489
+Because data is usually copied asynchronously to keep writes fast, a
+
+86
+00:03:55,489 --> 00:03:58,816
+replica might trail the primary by twenty milliseconds or more.
+
+87
+00:03:58,816 --> 00:04:02,111
+A user could update their profile photo, reload immediately from a
+
+88
+00:04:02,111 --> 00:04:04,058
+replica, and still see the old picture.
+
+89
+00:04:04,351 --> 00:04:06,633
+Replication also protects against disaster.
+
+90
+00:04:06,633 --> 00:04:10,282
+If the Primary database hardware dies, an orchestrator promotes the most
+
+91
+00:04:10,282 --> 00:04:13,829
+up-to-date Read Replica to become the new Primary, updating connection
+
+92
+00:04:13,829 --> 00:04:14,943
+routing automatically.
+
+93
+00:04:14,943 --> 00:04:18,529
+Combined with automated point-in-time backups, your data tier now delivers
+
+94
+00:04:18,529 --> 00:04:20,370
+both throughput and high availability.
+
+95
+00:04:22,192 --> 00:04:25,723
+At two hundred fifty thousand users, notice a huge waste: thousands of
+
+96
+00:04:25,723 --> 00:04:29,254
+users keep asking for the exact same homepage feed, user profiles, and
+
+97
+00:04:29,254 --> 00:04:30,011
+trending posts.
+
+98
+00:04:30,011 --> 00:04:33,633
+Every time your database runs that query, it parses SQL and reads from
+
+99
+00:04:33,633 --> 00:04:35,133
+disk in tens of milliseconds.
+
+100
+00:04:35,133 --> 00:04:38,429
+Reading the pre-computed result from an in-memory cache like Redis takes
+
+101
+00:04:38,429 --> 00:04:39,436
+under one millisecond.
+
+102
+00:04:39,722 --> 00:04:43,598
+The most common caching strategy is Cache-Aside, also called lazy loading.
+
+103
+00:04:43,598 --> 00:04:46,215
+When a request arrives, the app checks Redis first.
+
+104
+00:04:46,215 --> 00:04:48,794
+On a Cache Hit, it returns the data immediately.
+
+105
+00:04:48,794 --> 00:04:52,191
+On a Cache Miss, it queries the database, writes that result into Redis
+
+106
+00:04:52,191 --> 00:04:55,013
+with a Time-To-Live expiration, and returns it to the user.
+
+107
+00:04:55,300 --> 00:04:58,838
+Since memory is much smaller and costlier than disk, you cannot cache
+
+108
+00:04:58,838 --> 00:04:59,812
+everything forever.
+
+109
+00:04:59,812 --> 00:05:04,446
+Every cached item needs a sensible TTL expiration so stale data eventually
+
+110
+00:05:04,446 --> 00:05:05,072
+refreshes.
+
+111
+00:05:05,072 --> 00:05:09,223
+When Redis memory fills up, eviction policies like Least Recently Used, or
+
+112
+00:05:09,223 --> 00:05:12,756
+LRU, automatically drop cold keys to make room for hot traffic.
+
+113
+00:05:13,052 --> 00:05:15,206
+Watch out for two classic caching disasters.
+
+114
+00:05:15,206 --> 00:05:18,927
+First, Cache Stampede: if a viral celebrity key expires, ten thousand
+
+115
+00:05:18,927 --> 00:05:22,917
+concurrent requests miss the cache at once and slam the database together.
+
+116
+00:05:22,917 --> 00:05:26,022
+Solve this with request coalescing or staggered TTL jitter.
+
+117
+00:05:26,022 --> 00:05:30,326
+Second, Cache Penetration: querying non-existent IDs bypasses cache; block
+
+118
+00:05:30,326 --> 00:05:31,780
+those with Bloom filters.
+
+119
+00:05:33,596 --> 00:05:36,736
+Congratulations, we have reached one million users!
+
+120
+00:05:36,736 --> 00:05:38,247
+Now our audience is global.
+
+121
+00:05:38,247 --> 00:05:41,987
+Suppose your origin servers sit in Virginia, and a user in Tokyo opens
+
+122
+00:05:41,987 --> 00:05:42,522
+your site.
+
+123
+00:05:42,522 --> 00:05:46,084
+Every image, stylesheet, JavaScript bundle, and video segment has to cross
+
+124
+00:05:46,084 --> 00:05:49,502
+the Pacific Ocean, hitting the speed of light limit at over two hundred
+
+125
+00:05:49,502 --> 00:05:50,850
+milliseconds per round trip.
+
+126
+00:05:51,127 --> 00:05:54,251
+A Content Delivery Network, or CDN, solves this by placing hundreds of
+
+127
+00:05:54,251 --> 00:05:56,081
+Edge Points of Presence around the globe.
+
+128
+00:05:56,081 --> 00:06:00,003
+Using Anycast DNS, that Tokyo user routes automatically to a local Tokyo
+
+129
+00:06:00,003 --> 00:06:02,346
+edge server just fifteen milliseconds away.
+
+130
+00:06:02,346 --> 00:06:06,124
+Static files are served directly from edge SSDs without ever waking your
+
+131
+00:06:06,124 --> 00:06:06,492
+origin.
+
+132
+00:06:06,783 --> 00:06:09,581
+How do CDNs stay fresh without manual purges?
+
+133
+00:06:09,581 --> 00:06:12,988
+In a Pull CDN, the first visitor in a region triggers a cache fill from
+
+134
+00:06:12,988 --> 00:06:16,443
+your origin object storage, and HTTP Cache-Control headers tell the edge
+
+135
+00:06:16,443 --> 00:06:17,403
+how long to keep it.
+
+136
+00:06:17,403 --> 00:06:21,969
+Best practice is immutable file hashing: deploy bundle-v2 instead of
+
+137
+00:06:21,969 --> 00:06:23,447
+overwriting bundle-v1.
+
+138
+00:06:25,260 --> 00:06:28,761
+At two and a half million users, not every user action can finish in
+
+139
+00:06:28,761 --> 00:06:29,791
+twenty milliseconds.
+
+140
+00:06:29,791 --> 00:06:33,950
+Imagine a user uploads a high-resolution video, requests a PDF invoice, or
+
+141
+00:06:33,950 --> 00:06:36,479
+triggers welcome emails and analytics events.
+
+142
+00:06:36,479 --> 00:06:40,466
+If your web server performs heavy processing synchronously inside the HTTP
+
+143
+00:06:40,466 --> 00:06:43,214
+request, worker threads block and timeouts cascade.
+
+144
+00:06:43,506 --> 00:06:48,098
+The answer is an asynchronous Message Queue such as Kafka, RabbitMQ, or
+
+145
+00:06:48,098 --> 00:06:48,810
+Amazon SQS.
+
+146
+00:06:48,810 --> 00:06:52,800
+Your API server validates the request, publishes a small job message to
+
+147
+00:06:52,800 --> 00:06:56,566
+the queue, and responds immediately with HTTP 202 Accepted in under
+
+148
+00:06:56,566 --> 00:06:57,746
+fifteen milliseconds.
+
+149
+00:06:57,746 --> 00:07:00,989
+Independent background workers pull jobs at their own steady pace.
+
+150
+00:07:01,282 --> 00:07:05,107
+Message queues give you two superpowers: load leveling and graceful
+
+151
+00:07:05,107 --> 00:07:05,564
+retries.
+
+152
+00:07:05,564 --> 00:07:08,665
+During a huge promotional spike, the queue absorbs the wave while your
+
+153
+00:07:08,665 --> 00:07:11,101
+database stays protected at a smooth steady write rate.
+
+154
+00:07:11,101 --> 00:07:14,301
+And if a job crashes three times, it moves cleanly into a Dead Letter
+
+155
+00:07:14,301 --> 00:07:16,619
+Queue for inspection without blocking other users.
+
+156
+00:07:18,450 --> 00:07:22,275
+By five million users, caching and read replicas handle almost all reads,
+
+157
+00:07:22,275 --> 00:07:26,152
+yet a terrifying ceiling appears: write throughput and single-disk storage
+
+158
+00:07:26,152 --> 00:07:26,518
+limits.
+
+159
+00:07:26,518 --> 00:07:29,984
+Even the largest single Primary database on earth cannot absorb endless
+
+160
+00:07:29,984 --> 00:07:32,912
+concurrent inserts or store petabytes of tables efficiently.
+
+161
+00:07:32,912 --> 00:07:35,925
+It is time for horizontal partitioning, known as Sharding.
+
+162
+00:07:36,203 --> 00:07:38,393
+How do we decide which shard holds which row?
+
+163
+00:07:38,393 --> 00:07:41,932
+Range sharding splits by timestamp or user ID ranges, which makes range
+
+164
+00:07:41,932 --> 00:07:45,321
+scans easy, yet today's timestamp shard gets hammered as a hot spot.
+
+165
+00:07:45,321 --> 00:07:49,291
+Hash sharding computes a hash of the shard key, like user ID, distributing
+
+166
+00:07:49,291 --> 00:07:51,706
+writes uniformly across every database shard.
+
+167
+00:07:51,991 --> 00:07:55,458
+Naive modulo hashing has a painful flaw: when you add a fifth shard,
+
+168
+00:07:55,458 --> 00:07:58,926
+nearly eighty percent of your keys change location and must migrate!
+
+169
+00:07:58,926 --> 00:08:02,579
+Consistent Hashing solves this by placing both shards and data keys onto a
+
+170
+00:08:02,579 --> 00:08:03,468
+virtual hash ring.
+
+171
+00:08:03,468 --> 00:08:06,866
+Adding a new shard only moves roughly one-Nth of keys from its immediate
+
+172
+00:08:06,866 --> 00:08:07,291
+neighbor.
+
+173
+00:08:07,587 --> 00:08:11,161
+Sharding is powerful, yet senior engineers treat it as a last resort
+
+174
+00:08:11,161 --> 00:08:12,633
+because of steep complexity.
+
+175
+00:08:12,633 --> 00:08:15,996
+Cross-shard SQL joins become slow scatter-gather queries in app code.
+
+176
+00:08:15,996 --> 00:08:19,755
+Distributed transactions across shards require expensive coordination, and
+
+177
+00:08:19,755 --> 00:08:21,229
+schema migrations get harder.
+
+178
+00:08:21,229 --> 00:08:24,564
+Always exhaust indexing, caching, and vertical headroom first.
+
+179
+00:08:26,383 --> 00:08:30,008
+Welcome to ten million users and two hundred fifty thousand requests per
+
+180
+00:08:30,008 --> 00:08:30,360
+second!
+
+181
+00:08:30,360 --> 00:08:34,388
+At this scale, a single misbehaving script or credential-stuffing bot can
+
+182
+00:08:34,388 --> 00:08:35,602
+starve real customers.
+
+183
+00:08:35,602 --> 00:08:40,116
+An API Gateway enforces Rate Limiting using a Token Bucket algorithm in
+
+184
+00:08:40,116 --> 00:08:44,694
+Redis: valid traffic flows smoothly while excess bursts receive HTTP 429
+
+185
+00:08:44,694 --> 00:08:45,838
+Too Many Requests.
+
+186
+00:08:46,124 --> 00:08:49,867
+As your engineering org grows, hot domains like Auth, Feed, and Payments
+
+187
+00:08:49,867 --> 00:08:53,558
+may split into independent microservices so teams deploy safely without
+
+188
+00:08:53,558 --> 00:08:54,754
+stepping on each other.
+
+189
+00:08:54,754 --> 00:08:58,007
+To stop one slow service from dragging down the whole site, wrap remote
+
+190
+00:08:58,007 --> 00:09:01,353
+calls in Circuit Breakers that trip open fast and serve graceful fallback
+
+191
+00:09:01,353 --> 00:09:01,811
+responses.
+
+192
+00:09:02,098 --> 00:09:04,565
+Finally, you cannot operate what you cannot see.
+
+193
+00:09:04,565 --> 00:09:07,941
+Production teams rely on the three pillars of observability: Metrics
+
+194
+00:09:07,941 --> 00:09:11,267
+tracking tail latency like p99 and error rates, Structured Logs for
+
+195
+00:09:11,267 --> 00:09:14,693
+debugging specific failures, and Distributed Tracing, which assigns a
+
+196
+00:09:14,693 --> 00:09:18,218
+trace ID so you can pinpoint the exact slow hop across twenty services.
+
+197
+00:09:20,035 --> 00:09:23,387
+Let us tie everything together with classic back-of-the-envelope capacity
+
+198
+00:09:23,387 --> 00:09:23,616
+math.
+
+199
+00:09:23,616 --> 00:09:27,092
+Suppose we serve ten million daily active users averaging twenty API
+
+200
+00:09:27,092 --> 00:09:27,910
+actions per day.
+
+201
+00:09:27,910 --> 00:09:30,065
+That equals two hundred million requests daily.
+
+202
+00:09:30,065 --> 00:09:33,380
+Dividing by eighty-six thousand four hundred seconds gives roughly two
+
+203
+00:09:33,380 --> 00:09:36,505
+thousand three hundred average QPS, and over ten thousand at peak.
+
+204
+00:09:36,796 --> 00:09:38,554
+Now estimate storage and memory.
+
+205
+00:09:38,554 --> 00:09:41,831
+If ten percent of actions write two kilobytes of data, that is forty
+
+206
+00:09:41,831 --> 00:09:45,157
+gigabytes of new records daily, or roughly fifteen terabytes per year
+
+207
+00:09:45,157 --> 00:09:46,458
+before backups and indexes.
+
+208
+00:09:46,458 --> 00:09:50,061
+Meanwhile, applying the eighty-twenty rule, caching the hottest twenty
+
+209
+00:09:50,061 --> 00:09:53,509
+percent of daily data in Redis fits comfortably inside a modest RAM
+
+210
+00:09:53,509 --> 00:09:53,921
+cluster.
+
+211
+00:09:54,212 --> 00:09:57,250
+Stepping back, look at our complete ten-million-user architecture.
+
+212
+00:09:57,250 --> 00:10:00,429
+Global users hit Anycast DNS and our CDN edge.
+
+213
+00:10:00,429 --> 00:10:04,068
+Dynamic traffic clears API Gateway rate limits and Load Balancers into
+
+214
+00:10:04,068 --> 00:10:07,604
+stateless services backed by Redis, asynchronous queues, and sharded
+
+215
+00:10:07,604 --> 00:10:10,931
+Primary databases with Read Replicas, all monitored by real-time
+
+216
+00:10:10,931 --> 00:10:11,659
+observability.
+
+217
+00:10:11,947 --> 00:10:15,216
+Remember the five golden rules of system design: keep it simple until
+
+218
+00:10:15,216 --> 00:10:18,674
+metrics prove a bottleneck; eliminate single points of failure; push work
+
+219
+00:10:18,674 --> 00:10:21,991
+to edges, caches, and async queues; design every dependency to degrade
+
+220
+00:10:21,991 --> 00:10:25,023
+gracefully; and never forget that every architecture choice is a
+
+221
+00:10:25,023 --> 00:10:25,497
+trade-off.
+
+222
+00:10:25,497 --> 00:10:27,054
+Thanks for watching, and happy building!
